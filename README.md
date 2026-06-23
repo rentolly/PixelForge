@@ -169,10 +169,3 @@ cd frontend
 pnpm lint
 pnpm type-check
 ```
-
-## 繳交說明
-
-- 原始碼：root `backend/`、`frontend/`、`docker-compose.yml`
-- 專題說明文件：本 `README.md`
-- Agent 協作紀錄：`WORKFLOW_LOG.md`
-- 展示素材：錄製 UI 生成或 mock 生成素材的流程，或提供匯出的 PNG / 操作截圖，檔名格式為 `<StudentID>_HW7.<ext>`

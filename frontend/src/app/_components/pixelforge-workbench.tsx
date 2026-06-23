@@ -1,13 +1,16 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react';
 import NextImage from 'next/image';
 import {
   CpuIcon,
   DownloadIcon,
+  FileUpIcon,
   ImageIcon,
   Loader2Icon,
   MemoryStickIcon,
+  PaletteIcon,
+  PlusIcon,
   PowerIcon,
   RefreshCwIcon,
   SlidersHorizontalIcon,
@@ -20,13 +23,22 @@ import {
   GeneratePayload,
   GenerateResult,
   RuntimeStatus,
+  UploadKind,
   buildApiUrl,
   fetchRuntime,
   generateAsset,
   unloadModels,
+  uploadFile,
 } from '@/lib/api';
 
-const assetTypes = ['character', 'item', 'environment', 'icon', 'tileset', 'ui'];
+const assetTypes = [
+  'character',
+  'item',
+  'environment',
+  'icon',
+  'tileset',
+  'ui',
+];
 const cameraModes = ['front', 'side', 'three-quarter', 'top-down', 'isometric'];
 const assetTypeLabels: Record<string, string> = {
   character: '角色',
@@ -44,18 +56,35 @@ const cameraModeLabels: Record<string, string> = {
   isometric: '等角視角',
 };
 
+const DEFAULT_PALETTE_NAME = 'FADED NATURE 13';
+const DEFAULT_PALETTE = [
+  '#66382e',
+  '#2d4d26',
+  '#5d804d',
+  '#b3955a',
+  '#995c3d',
+  '#992e2e',
+  '#383159',
+  '#394c73',
+  '#4d7f99',
+  '#adbdcc',
+  '#828499',
+  '#5c5766',
+  '#19161a',
+];
+
 const defaultPayload: GeneratePayload = {
-  brief: '32x32 roguelike 火焰法師，輪廓清楚，待機姿勢',
+  brief: '32x32 roguelike',
   asset_type: 'character',
   camera: 'three-quarter',
-  palette: '餘燼橘, 黃銅金, 青綠陰影, 骨白, 深墨色',
+  palette: DEFAULT_PALETTE,
   base_model: '',
   lora_model: '',
   lora_scale: 0.8,
   width: 512,
   height: 512,
-  steps: 8,
-  guidance_scale: 5,
+  steps: 28,
+  guidance_scale: 7,
   sprite_size: 64,
   palette_colors: 32,
   seed: '',
@@ -94,6 +123,18 @@ function FieldLabel({
       {label}
       {children}
     </label>
+  );
+}
+
+function FieldGroup({
+  label,
+  children,
+}: Readonly<{ label: string; children: React.ReactNode }>) {
+  return (
+    <div className="grid gap-2 text-xs uppercase tracking-[0.18em] text-[var(--pf-muted)]">
+      <span>{label}</span>
+      {children}
+    </div>
   );
 }
 
@@ -169,30 +210,21 @@ function ResultDownload({
 export function PixelForgeWorkbench({
   initialRuntime,
 }: Readonly<{ initialRuntime: RuntimeStatus | null }>) {
-  const [payload, setPayload] = useState<GeneratePayload>(() => payloadWithRuntime(initialRuntime));
+  const [payload, setPayload] = useState<GeneratePayload>(() =>
+    payloadWithRuntime(initialRuntime)
+  );
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(initialRuntime);
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [paletteName, setPaletteName] = useState(DEFAULT_PALETTE_NAME);
+  const [uploadingKind, setUploadingKind] = useState<UploadKind | null>(null);
   const baseModelCandidates = runtime?.base_model_candidates ?? [];
   const loraCandidates = runtime?.lora_candidates ?? [];
   const hasBaseModelCandidates = baseModelCandidates.length > 0;
   const hasLoraCandidates = loraCandidates.length > 0;
   const canGenerate = payload.mock || Boolean(payload.base_model);
-
-  const statusLine = useMemo(() => {
-    if (!runtime) {
-      return '執行環境讀取中';
-    }
-
-    return [
-      runtime.device,
-      runtime.gpu_name ?? '尚未偵測到 GPU',
-      runtime.ollama_model,
-      runtime.mock_generation ? '環境模擬模式開啟' : 'SDXL 推論路徑就緒',
-    ].join(' / ');
-  }, [runtime]);
 
   const setField = <K extends keyof GeneratePayload>(
     key: K,
@@ -202,7 +234,65 @@ export function PixelForgeWorkbench({
   };
 
   const setNumberField = (key: NumericField, value: number) => {
-    setPayload((current) => ({ ...current, [key]: Number.isFinite(value) ? value : 0 }));
+    setPayload((current) => ({
+      ...current,
+      [key]: Number.isFinite(value) ? value : 0,
+    }));
+  };
+
+  const handlePaletteUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    setUploadingKind('palette');
+    setError(null);
+    try {
+      const upload = await uploadFile('palette', file);
+      if (!upload.colors?.length) {
+        throw new Error('Palette 檔案沒有可用色碼');
+      }
+      setPaletteName(upload.filename.replace(/\.[^.]+$/, '').toUpperCase());
+      setField('palette', upload.colors);
+      setNumberField('palette_colors', upload.colors.length);
+    } catch (nextError) {
+      setError(
+        nextError instanceof Error ? nextError.message : 'Palette 上傳失敗'
+      );
+    } finally {
+      setUploadingKind(null);
+    }
+  };
+
+  const handleModelUpload = async (
+    kind: Extract<UploadKind, 'base_model' | 'lora'>,
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+
+    setUploadingKind(kind);
+    setError(null);
+    try {
+      const upload = await uploadFile(kind, file);
+      if (upload.runtime) {
+        setRuntime(upload.runtime);
+      }
+      if (kind === 'base_model') {
+        setField('base_model', upload.path);
+      } else {
+        setField('lora_model', upload.path);
+      }
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '模型上傳失敗');
+    } finally {
+      setUploadingKind(null);
+    }
   };
 
   const refreshRuntime = async () => {
@@ -223,7 +313,9 @@ export function PixelForgeWorkbench({
           : (nextLoraCandidates[0] ?? ''),
       }));
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : '執行環境更新失敗');
+      setError(
+        nextError instanceof Error ? nextError.message : '執行環境更新失敗'
+      );
     } finally {
       setIsRefreshing(false);
     }
@@ -247,7 +339,10 @@ export function PixelForgeWorkbench({
       const nextResult = await generateAsset(payload);
       setResult(nextResult);
       if (nextResult.runtime) {
-        setRuntime((current) => ({ ...(current ?? ({} as RuntimeStatus)), ...nextResult.runtime }));
+        setRuntime((current) => ({
+          ...(current ?? ({} as RuntimeStatus)),
+          ...nextResult.runtime,
+        }));
       }
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '生成失敗');
@@ -265,7 +360,10 @@ export function PixelForgeWorkbench({
     setError(null);
     try {
       const response = await unloadModels();
-      setRuntime((current) => ({ ...(current ?? ({} as RuntimeStatus)), ...response.runtime }));
+      setRuntime((current) => ({
+        ...(current ?? ({} as RuntimeStatus)),
+        ...response.runtime,
+      }));
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '卸載模型失敗');
     }
@@ -289,7 +387,8 @@ export function PixelForgeWorkbench({
                 </span>
               </div>
               <p className="max-w-4xl text-sm leading-6 text-[var(--pf-muted)]">
-                {statusLine}
+                透過 LLM 輔助的 SDXL
+                生成引擎，快速打造適用於遊戲開發的像素風素材。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -301,7 +400,9 @@ export function PixelForgeWorkbench({
                 title="重新整理執行環境"
                 aria-label="重新整理執行環境"
               >
-                <RefreshCwIcon className={isRefreshing ? 'size-4 animate-spin' : 'size-4'} />
+                <RefreshCwIcon
+                  className={isRefreshing ? 'size-4 animate-spin' : 'size-4'}
+                />
               </button>
               <button
                 type="button"
@@ -335,7 +436,9 @@ export function PixelForgeWorkbench({
                 <FieldLabel label="素材類型">
                   <select
                     value={payload.asset_type}
-                    onChange={(event) => setField('asset_type', event.target.value)}
+                    onChange={(event) =>
+                      setField('asset_type', event.target.value)
+                    }
                     className="pf-input"
                   >
                     {assetTypes.map((type) => (
@@ -359,13 +462,67 @@ export function PixelForgeWorkbench({
                   </select>
                 </FieldLabel>
               </div>
-              <FieldLabel label="配色">
-                <input
-                  value={payload.palette}
-                  onChange={(event) => setField('palette', event.target.value)}
-                  className="pf-input"
-                />
-              </FieldLabel>
+              <div className="grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <PaletteIcon className="size-5 text-[var(--pf-warn)]" />
+                    <div>
+                      <div className="text-sm font-black uppercase tracking-[0.18em] text-[var(--pf-paper)]">
+                        {paletteName}
+                      </div>
+                      <div className="text-xs uppercase tracking-[0.16em] text-[var(--pf-muted)]">
+                        {payload.palette.length} colors
+                      </div>
+                    </div>
+                  </div>
+                  <label className="pf-button pf-button-secondary cursor-pointer">
+                    {uploadingKind === 'palette' ? (
+                      <Loader2Icon className="size-4 animate-spin" />
+                    ) : (
+                      <FileUpIcon className="size-4" />
+                    )}
+                    上傳 .hex
+                    <input
+                      type="file"
+                      accept=".hex,.txt"
+                      className="sr-only"
+                      disabled={uploadingKind !== null}
+                      onChange={handlePaletteUpload}
+                    />
+                  </label>
+                </div>
+                <div className="pf-palette-card">
+                  <div
+                    className="pf-palette-strip"
+                    style={{
+                      gridTemplateColumns: `repeat(${payload.palette.length}, minmax(0, 1fr))`,
+                    }}
+                  >
+                    {payload.palette.map((color) => (
+                      <div
+                        key={color}
+                        className="min-h-12"
+                        style={{ backgroundColor: color }}
+                        title={color}
+                      />
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {payload.palette.map((color) => (
+                      <div
+                        key={color}
+                        className="flex items-center gap-2 text-xs text-[var(--pf-muted)]"
+                      >
+                        <span
+                          className="size-4 border border-[var(--pf-line)]"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span>{color}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <ToggleField
                   label="LLM"
@@ -375,7 +532,9 @@ export function PixelForgeWorkbench({
                 <ToggleField
                   label="透明背景"
                   checked={payload.transparent_background}
-                  onChange={(checked) => setField('transparent_background', checked)}
+                  onChange={(checked) =>
+                    setField('transparent_background', checked)
+                  }
                 />
                 <ToggleField
                   label="模擬模式"
@@ -423,7 +582,8 @@ export function PixelForgeWorkbench({
                   </div>
                   <div className="grid gap-2 border border-[var(--pf-line)] bg-[var(--pf-field)] p-3 text-xs leading-5 text-[var(--pf-muted)]">
                     <span className="text-[var(--pf-acid)]">
-                      種子 {result.seed} / {result.llm_source} / {result.mock ? '模擬' : 'SDXL'}
+                      種子 {result.seed} / {result.llm_source} /{' '}
+                      {result.mock ? '模擬' : 'SDXL'}
                     </span>
                     <p className="line-clamp-4">{result.prompt}</p>
                   </div>
@@ -440,7 +600,11 @@ export function PixelForgeWorkbench({
                 ) : (
                   <SparklesIcon className="size-5" />
                 )}
-                {isGenerating ? '生成中' : canGenerate ? '生成素材' : '請先放入基礎模型'}
+                {isGenerating
+                  ? '生成中'
+                  : canGenerate
+                    ? '生成素材'
+                    : '請先放入基礎模型'}
               </button>
             </section>
 
@@ -449,42 +613,96 @@ export function PixelForgeWorkbench({
                 <SlidersHorizontalIcon className="size-5 text-[var(--pf-warn)]" />
                 推論控制
               </div>
-              <FieldLabel label="基礎模型">
-                <select
-                  value={payload.base_model}
-                  onChange={(event) => setField('base_model', event.target.value)}
-                  className="pf-input"
-                  disabled={!hasBaseModelCandidates}
-                >
-                  {hasBaseModelCandidates ? (
-                    baseModelCandidates.map((candidate) => (
-                      <option key={candidate} value={candidate}>
-                        {candidateLabel(candidate)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">models/ 目前沒有基礎模型檔案</option>
-                  )}
-                </select>
-              </FieldLabel>
-              <FieldLabel label="LoRA">
-                <select
-                  value={payload.lora_model}
-                  onChange={(event) => setField('lora_model', event.target.value)}
-                  className="pf-input"
-                  disabled={!hasLoraCandidates}
-                >
-                  {hasLoraCandidates ? (
-                    loraCandidates.map((candidate) => (
-                      <option key={candidate} value={candidate}>
-                        {candidateLabel(candidate)}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="">loras/ 目前沒有 LoRA 檔案</option>
-                  )}
-                </select>
-              </FieldLabel>
+              <FieldGroup label="基礎模型">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <select
+                    value={payload.base_model}
+                    onChange={(event) =>
+                      setField('base_model', event.target.value)
+                    }
+                    className="pf-input"
+                    disabled={!hasBaseModelCandidates}
+                  >
+                    {hasBaseModelCandidates ? (
+                      baseModelCandidates.map((candidate) => (
+                        <option key={candidate} value={candidate}>
+                          {candidateLabel(candidate)}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">models/ 目前沒有基礎模型檔案</option>
+                    )}
+                  </select>
+                  <label
+                    className={`pf-icon-button h-11 w-11 cursor-pointer ${
+                      uploadingKind !== null
+                        ? 'pointer-events-none opacity-60'
+                        : ''
+                    }`}
+                    title="上傳基礎模型"
+                    aria-label="上傳基礎模型"
+                  >
+                    {uploadingKind === 'base_model' ? (
+                      <Loader2Icon className="size-4 animate-spin" />
+                    ) : (
+                      <PlusIcon className="size-4" />
+                    )}
+                    <input
+                      type="file"
+                      accept=".safetensors,.ckpt,.pt"
+                      className="sr-only"
+                      disabled={uploadingKind !== null}
+                      onChange={(event) =>
+                        handleModelUpload('base_model', event)
+                      }
+                    />
+                  </label>
+                </div>
+              </FieldGroup>
+              <FieldGroup label="LoRA">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <select
+                    value={payload.lora_model}
+                    onChange={(event) =>
+                      setField('lora_model', event.target.value)
+                    }
+                    className="pf-input"
+                    disabled={!hasLoraCandidates}
+                  >
+                    {hasLoraCandidates ? (
+                      loraCandidates.map((candidate) => (
+                        <option key={candidate} value={candidate}>
+                          {candidateLabel(candidate)}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">loras/ 目前沒有 LoRA 檔案</option>
+                    )}
+                  </select>
+                  <label
+                    className={`pf-icon-button h-11 w-11 cursor-pointer ${
+                      uploadingKind !== null
+                        ? 'pointer-events-none opacity-60'
+                        : ''
+                    }`}
+                    title="上傳 LoRA"
+                    aria-label="上傳 LoRA"
+                  >
+                    {uploadingKind === 'lora' ? (
+                      <Loader2Icon className="size-4 animate-spin" />
+                    ) : (
+                      <PlusIcon className="size-4" />
+                    )}
+                    <input
+                      type="file"
+                      accept=".safetensors,.ckpt,.pt"
+                      className="sr-only"
+                      disabled={uploadingKind !== null}
+                      onChange={(event) => handleModelUpload('lora', event)}
+                    />
+                  </label>
+                </div>
+              </FieldGroup>
               <div className="grid gap-3 sm:grid-cols-3">
                 <NumberInput
                   label="LoRA 強度"
@@ -569,11 +787,15 @@ export function PixelForgeWorkbench({
             <section className="grid gap-4 lg:grid-cols-2">
               <div className="pf-panel">
                 <div className="pf-panel-title">LLM 規格</div>
-                <pre className="pf-code">{JSON.stringify(result.spec, null, 2)}</pre>
+                <pre className="pf-code">
+                  {JSON.stringify(result.spec, null, 2)}
+                </pre>
               </div>
               <div className="pf-panel">
                 <div className="pf-panel-title">負向提示詞</div>
-                <pre className="pf-code whitespace-pre-wrap">{result.negative_prompt}</pre>
+                <pre className="pf-code whitespace-pre-wrap">
+                  {result.negative_prompt}
+                </pre>
               </div>
             </section>
           ) : null}

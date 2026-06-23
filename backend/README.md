@@ -1,6 +1,6 @@
 # PixelForge 後端
 
-PixelForge 的 Flask 推論 API。後端會請 Ollama `qwen3.6:35b` 將自然語言素材需求轉成結構化生成規格，再使用 SDXL 搭配可選 LoRA 產生影像，最後後處理成像素風 sprite。
+PixelForge 的 Flask 推論 API。後端可請 Ollama `qwen3.5:9b` 將自然語言素材需求轉成結構化生成規格，再使用 SDXL 搭配可選 LoRA 產生影像，最後依照上傳的 hex palette 後處理成像素風 sprite。
 
 ## 技術棧
 
@@ -17,16 +17,18 @@ PixelForge 的 Flask 推論 API。後端會請 Ollama `qwen3.6:35b` 將自然語
 GET  /api/health/
 GET  /api/runtime/
 POST /api/generate/
+POST /api/upload/
 POST /api/unload/
 GET  /outputs/<filename>
 ```
 
-`POST /api/generate/` accepts:
+`POST /api/generate/` 接受：
 
 ```json
 {
   "brief": "32x32 fire mage for a roguelike",
   "asset_type": "character",
+  "palette": ["#66382e", "#2d4d26", "#5d804d"],
   "base_model": "stabilityai/stable-diffusion-xl-base-1.0",
   "lora_model": "/loras/pixel-art-xl.safetensors",
   "lora_scale": 0.8,
@@ -43,6 +45,7 @@ GET  /outputs/<filename>
 ```
 
 回應會包含 LLM 規格、最終 SDXL prompt、生成檔名，以及 render、sprite、preview 的 URL。
+`POST /api/upload/` 使用 multipart form-data，上傳欄位為 `kind` 與 `file`；`kind` 可為 `palette`、`base_model` 或 `lora`。
 
 ## 本機開發
 
@@ -70,7 +73,7 @@ PIXELFORGE_MOCK=1 uv run pytest
 
 ```text
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen3.6:35b
+OLLAMA_MODEL=qwen3.5:9b
 OLLAMA_KEEP_ALIVE=0s
 SDXL_BASE_MODEL=stabilityai/stable-diffusion-xl-base-1.0
 SDXL_LORA_MODEL=

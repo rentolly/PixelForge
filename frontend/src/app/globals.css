@@ -168,6 +168,17 @@
     color: var(--pf-ink);
   }
 
+  .pf-palette-card {
+    @apply grid gap-3 border p-2;
+    border-color: var(--pf-line);
+    background: var(--pf-stage);
+  }
+
+  .pf-palette-strip {
+    @apply grid min-h-14 overflow-hidden border;
+    border-color: var(--pf-line);
+  }
+
   .pf-code {
     @apply max-h-96 overflow-auto border p-3 text-xs leading-5;
     border-color: var(--pf-line);

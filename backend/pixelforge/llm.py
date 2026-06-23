@@ -6,6 +6,7 @@ from typing import Any
 import requests
 
 from .config import Settings
+from .palette import normalize_hex_color
 
 
 SYSTEM_PROMPT = """You are PixelForge's art director and prompt engineer.
@@ -26,10 +27,19 @@ visible pixel clusters, and clean sprite boundaries.
 """
 
 
+def _palette_items(value: Any) -> list[str]:
+    if isinstance(value, list):
+        items = [str(item).strip() for item in value if str(item).strip()]
+    else:
+        items = [item.strip() for item in str(value).split(",") if item.strip()]
+
+    return [normalize_hex_color(item) or item for item in items]
+
+
 def _fallback_spec(brief: str, options: dict[str, Any]) -> dict[str, Any]:
     asset_type = options.get("asset_type") or "character"
     palette = options.get("palette") or "ember orange, teal metal, bone white, deep ink"
-    palette_items = [item.strip() for item in str(palette).split(",") if item.strip()]
+    palette_items = _palette_items(palette)
 
     return {
         "subject": brief.strip()[:96] or "fantasy game asset",

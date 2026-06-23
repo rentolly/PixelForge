@@ -29,7 +29,7 @@ export type GeneratePayload = {
   brief: string;
   asset_type: string;
   camera: string;
-  palette: string;
+  palette: string[];
   base_model: string;
   lora_model: string;
   lora_scale: number;
@@ -59,6 +59,16 @@ export type GenerateResult = {
   runtime: Partial<RuntimeStatus>;
 };
 
+export type UploadKind = 'palette' | 'base_model' | 'lora';
+
+export type UploadResult = {
+  kind: UploadKind;
+  filename: string;
+  path: string;
+  colors?: string[];
+  runtime?: RuntimeStatus;
+};
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(buildApiUrl(path), {
     ...init,
@@ -74,6 +84,20 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   return body as T;
+}
+
+async function requestForm<T>(path: string, body: FormData): Promise<T> {
+  const response = await fetch(buildApiUrl(path), {
+    method: 'POST',
+    body,
+  });
+
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload.error ?? `請求失敗：${response.status}`);
+  }
+
+  return payload as T;
 }
 
 function fetchRuntime() {
@@ -99,4 +123,18 @@ function unloadModels() {
   );
 }
 
-export { API_BASE_URL, buildApiUrl, fetchRuntime, generateAsset, unloadModels };
+function uploadFile(kind: UploadKind, file: File) {
+  const body = new FormData();
+  body.set('kind', kind);
+  body.set('file', file);
+  return requestForm<UploadResult>('/api/upload/', body);
+}
+
+export {
+  API_BASE_URL,
+  buildApiUrl,
+  fetchRuntime,
+  generateAsset,
+  unloadModels,
+  uploadFile,
+};

@@ -39,7 +39,7 @@ def get_settings() -> Settings:
         output_dir=output_dir,
         frontend_origin=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"),
-        ollama_model=os.getenv("OLLAMA_MODEL", "qwen3.6:35b"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen3.5:9b"),
         ollama_keep_alive=os.getenv("OLLAMA_KEEP_ALIVE", "0s"),
         default_base_model=os.getenv(
             "SDXL_BASE_MODEL",

@@ -5,6 +5,8 @@ from typing import Iterable
 
 from PIL import Image
 
+from .palette import normalize_hex_color
+
 
 def _color_distance(a: Iterable[int], b: Iterable[int]) -> int:
     ar, ag, ab = list(a)[:3]
@@ -32,6 +34,41 @@ def quantize_palette(image: Image.Image, colors: int) -> Image.Image:
     return image.convert("P", palette=Image.Palette.ADAPTIVE, colors=colors).convert("RGBA")
 
 
+def _hex_to_rgb(color: str) -> tuple[int, int, int] | None:
+    normalized = normalize_hex_color(color)
+    if normalized is None:
+        return None
+    return (
+        int(normalized[1:3], 16),
+        int(normalized[3:5], 16),
+        int(normalized[5:7], 16),
+    )
+
+
+def quantize_to_fixed_palette(image: Image.Image, palette: list[str]) -> Image.Image:
+    colors = [rgb for color in palette if (rgb := _hex_to_rgb(color)) is not None]
+    if not colors:
+        return image.convert("RGBA")
+
+    colors = colors[:256]
+    palette_bytes: list[int] = []
+    for red, green, blue in colors:
+        palette_bytes.extend([red, green, blue])
+    palette_bytes.extend([0] * (768 - len(palette_bytes)))
+
+    palette_image = Image.new("P", (1, 1))
+    palette_image.putpalette(palette_bytes)
+
+    rgba = image.convert("RGBA")
+    alpha = rgba.getchannel("A")
+    quantized = rgba.convert("RGB").quantize(
+        palette=palette_image,
+        dither=Image.Dither.NONE,
+    ).convert("RGBA")
+    quantized.putalpha(alpha)
+    return quantized
+
+
 def pixel_resize(image: Image.Image, size: int) -> Image.Image:
     size = max(16, min(int(size), 256))
     square = image.convert("RGBA")
@@ -50,6 +87,7 @@ def save_asset_versions(
     sprite_size: int,
     palette_colors: int,
     transparent_background: bool,
+    palette: list[str] | None = None,
 ) -> dict[str, str]:
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -57,7 +95,12 @@ def save_asset_versions(
     if transparent_background:
         render = make_corner_color_transparent(render)
 
-    sprite = quantize_palette(pixel_resize(render, sprite_size), palette_colors)
+    sprite_base = pixel_resize(render, sprite_size)
+    sprite = (
+        quantize_to_fixed_palette(sprite_base, palette)
+        if palette
+        else quantize_palette(sprite_base, palette_colors)
+    )
     preview_scale = max(2, 512 // max(16, sprite_size))
     preview = sprite.resize(
         (sprite.width * preview_scale, sprite.height * preview_scale),

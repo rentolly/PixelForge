@@ -187,6 +187,7 @@ class SdxlGenerator:
             sprite_size=int(options.get("sprite_size", 64)),
             palette_colors=int(options.get("palette_colors", 32)),
             transparent_background=bool(options.get("transparent_background", False)),
+            palette=spec.get("palette") if isinstance(spec.get("palette"), list) else None,
         )
 
         return {
