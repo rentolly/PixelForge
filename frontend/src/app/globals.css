@@ -1,0 +1,177 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-ui-sans);
+  --font-mono: var(--font-ui-mono);
+  --font-heading: var(--font-ui-sans);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+}
+
+:root {
+  --font-ui-sans: "Azeret Mono", "IBM Plex Mono", "Cascadia Mono", "Courier New", monospace;
+  --font-ui-mono: "Cascadia Mono", "IBM Plex Mono", "Courier New", monospace;
+  --pf-ink: #111318;
+  --pf-panel: #1b1f27;
+  --pf-field: #141820;
+  --pf-stage: #0b0d10;
+  --pf-paper: #f4ecd8;
+  --pf-muted: #9ca08f;
+  --pf-line: #3b3d35;
+  --pf-shadow: #050607;
+  --pf-acid: #b7f64a;
+  --pf-warn: #f2bd4b;
+  --pf-cyan: #55d6c2;
+  --pf-danger: #ff6b5f;
+  --pf-danger-soft: #2b171a;
+  --background: var(--pf-ink);
+  --foreground: var(--pf-paper);
+  --card: var(--pf-panel);
+  --card-foreground: var(--pf-paper);
+  --popover: var(--pf-panel);
+  --popover-foreground: var(--pf-paper);
+  --primary: var(--pf-acid);
+  --primary-foreground: var(--pf-ink);
+  --secondary: var(--pf-field);
+  --secondary-foreground: var(--pf-paper);
+  --muted: var(--pf-field);
+  --muted-foreground: var(--pf-muted);
+  --accent: var(--pf-warn);
+  --accent-foreground: var(--pf-ink);
+  --destructive: var(--pf-danger);
+  --border: var(--pf-line);
+  --input: var(--pf-field);
+  --ring: var(--pf-acid);
+  --radius: 0;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply min-h-svh bg-background font-sans text-foreground;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .pf-grid-bg {
+    background-image:
+      linear-gradient(rgba(244, 236, 216, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(244, 236, 216, 0.055) 1px, transparent 1px),
+      linear-gradient(135deg, rgba(183, 246, 74, 0.08), transparent 42%);
+    background-size: 24px 24px, 24px 24px, 100% 100%;
+  }
+
+  .pf-panel {
+    @apply grid content-start gap-4 border p-4;
+    border-color: var(--pf-line);
+    background:
+      linear-gradient(180deg, rgba(244, 236, 216, 0.035), transparent 36%),
+      var(--pf-panel);
+    box-shadow: 8px 8px 0 var(--pf-shadow);
+  }
+
+  .pf-panel-title {
+    @apply flex min-h-9 items-center gap-2 border-b pb-3 text-sm font-black uppercase tracking-[0.22em];
+    border-color: var(--pf-line);
+    color: var(--pf-paper);
+  }
+
+  .pf-input {
+    @apply min-h-11 w-full border px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-50;
+    border-color: var(--pf-line);
+    background: var(--pf-field);
+    color: var(--pf-paper);
+  }
+
+  .pf-input::placeholder {
+    color: color-mix(in srgb, var(--pf-muted), transparent 30%);
+  }
+
+  .pf-input:focus-visible {
+    border-color: var(--pf-acid);
+    --tw-ring-color: var(--pf-acid);
+  }
+
+  .pf-button {
+    @apply inline-flex items-center justify-center gap-2 border px-3 py-2 text-sm font-black uppercase tracking-[0.16em] transition-transform disabled:pointer-events-none disabled:opacity-60;
+    border-color: var(--pf-line);
+    box-shadow: 4px 4px 0 var(--pf-shadow);
+  }
+
+  .pf-button:hover {
+    transform: translate(-1px, -1px);
+  }
+
+  .pf-button-primary {
+    background: var(--pf-acid);
+    color: var(--pf-ink);
+  }
+
+  .pf-button-secondary {
+    background: var(--pf-field);
+    color: var(--pf-paper);
+  }
+
+  .pf-button-secondary:hover {
+    background: var(--pf-cyan);
+    color: var(--pf-ink);
+  }
+
+  .pf-icon-button {
+    @apply inline-flex size-10 items-center justify-center border transition-colors focus-visible:outline-none focus-visible:ring-2;
+    border-color: var(--pf-line);
+    background: var(--pf-field);
+    color: var(--pf-paper);
+    box-shadow: 4px 4px 0 var(--pf-shadow);
+  }
+
+  .pf-icon-button:hover {
+    background: var(--pf-warn);
+    color: var(--pf-ink);
+  }
+
+  .pf-code {
+    @apply max-h-96 overflow-auto border p-3 text-xs leading-5;
+    border-color: var(--pf-line);
+    background: var(--pf-stage);
+    color: var(--pf-muted);
+  }
+}

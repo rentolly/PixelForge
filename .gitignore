@@ -1,0 +1,33 @@
+# Root environment files
+.env
+
+# VS Code workspace settings
+.vscode/
+
+# Local agent/template context
+.agents/
+.codex/
+Fullend-Template/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.py[co]
+*.egg-info/
+backend/.venv/
+backend/db.sqlite3
+
+# Virtual environments and dependencies
+backend/.venv/
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Model and output directories
+outputs/*
+!outputs/.gitkeep
+models/*
+!models/.gitkeep
+loras/*
+!loras/.gitkeep

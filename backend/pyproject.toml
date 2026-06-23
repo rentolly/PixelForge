@@ -1,0 +1,31 @@
+[project]
+name = "pixelforge-backend"
+version = "0.1.0"
+description = "Flask inference API for PixelForge"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.1.0",
+    "flask-cors>=5.0.0",
+    "gunicorn>=23.0.0",
+    "pillow>=11.0.0",
+    "requests>=2.32.0",
+]
+
+[project.optional-dependencies]
+sdxl = [
+    "accelerate>=1.2.0",
+    "diffusers>=0.35.0",
+    "safetensors>=0.4.5",
+    "torch>=2.7.0",
+    "torchvision>=0.22.0",
+    "transformers>=4.50.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

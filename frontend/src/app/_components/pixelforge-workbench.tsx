@@ -1,0 +1,539 @@
+'use client';
+
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+import NextImage from 'next/image';
+import {
+  CpuIcon,
+  DownloadIcon,
+  ImageIcon,
+  Loader2Icon,
+  MemoryStickIcon,
+  PowerIcon,
+  RefreshCwIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  WandSparklesIcon,
+} from 'lucide-react';
+import { HealthCheck } from './health-check';
+import {
+  API_BASE_URL,
+  GeneratePayload,
+  GenerateResult,
+  RuntimeStatus,
+  buildApiUrl,
+  fetchRuntime,
+  generateAsset,
+  unloadModels,
+} from '@/lib/api';
+
+const assetTypes = ['character', 'item', 'environment', 'icon', 'tileset', 'ui'];
+const cameraModes = ['front', 'side', 'three-quarter', 'top-down', 'isometric'];
+const assetTypeLabels: Record<string, string> = {
+  character: '角色',
+  item: '道具',
+  environment: '場景',
+  icon: '圖示',
+  tileset: '地圖圖塊',
+  ui: '介面素材',
+};
+const cameraModeLabels: Record<string, string> = {
+  front: '正面',
+  side: '側面',
+  'three-quarter': '四分之三視角',
+  'top-down': '俯視',
+  isometric: '等角視角',
+};
+
+const defaultPayload: GeneratePayload = {
+  brief: '32x32 roguelike 火焰法師，輪廓清楚，待機姿勢',
+  asset_type: 'character',
+  camera: 'three-quarter',
+  palette: '餘燼橘, 黃銅金, 青綠陰影, 骨白, 深墨色',
+  base_model: 'stabilityai/stable-diffusion-xl-base-1.0',
+  lora_model: '',
+  lora_scale: 0.8,
+  width: 768,
+  height: 768,
+  steps: 28,
+  guidance_scale: 7,
+  sprite_size: 64,
+  palette_colors: 32,
+  seed: '',
+  transparent_background: true,
+  use_llm: true,
+  mock: false,
+};
+
+type NumericField =
+  | 'lora_scale'
+  | 'width'
+  | 'height'
+  | 'steps'
+  | 'guidance_scale'
+  | 'sprite_size'
+  | 'palette_colors';
+
+function FieldLabel({
+  label,
+  children,
+}: Readonly<{ label: string; children: React.ReactNode }>) {
+  return (
+    <label className="grid gap-2 text-xs uppercase tracking-[0.18em] text-[var(--pf-muted)]">
+      {label}
+      {children}
+    </label>
+  );
+}
+
+function ToggleField({
+  label,
+  checked,
+  onChange,
+}: Readonly<{
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}>) {
+  return (
+    <label className="flex min-h-11 items-center justify-between gap-3 border border-[var(--pf-line)] bg-[var(--pf-field)] px-3 text-xs uppercase tracking-[0.16em] text-[var(--pf-muted)]">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="size-4 accent-[var(--pf-acid)]"
+      />
+    </label>
+  );
+}
+
+function NumberInput({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: Readonly<{
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  onChange: (value: number) => void;
+}>) {
+  return (
+    <FieldLabel label={label}>
+      <input
+        type="number"
+        value={value}
+        min={min}
+        max={max}
+        step={step ?? 1}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="pf-input"
+      />
+    </FieldLabel>
+  );
+}
+
+function ResultDownload({
+  href,
+  label,
+}: Readonly<{ href: string; label: string }>) {
+  return (
+    <a
+      href={buildApiUrl(href)}
+      download
+      className="pf-button pf-button-secondary"
+      title={`下載${label}`}
+    >
+      <DownloadIcon className="size-4" />
+      {label}
+    </a>
+  );
+}
+
+export function PixelForgeWorkbench() {
+  const [payload, setPayload] = useState<GeneratePayload>(defaultPayload);
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
+  const [result, setResult] = useState<GenerateResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const statusLine = useMemo(() => {
+    if (!runtime) {
+      return '執行環境讀取中';
+    }
+
+    return [
+      runtime.device,
+      runtime.gpu_name ?? '尚未偵測到 GPU',
+      runtime.ollama_model,
+      runtime.mock_generation ? '環境模擬模式開啟' : 'SDXL 推論路徑就緒',
+    ].join(' / ');
+  }, [runtime]);
+
+  const setField = <K extends keyof GeneratePayload>(
+    key: K,
+    value: GeneratePayload[K]
+  ) => {
+    setPayload((current) => ({ ...current, [key]: value }));
+  };
+
+  const setNumberField = (key: NumericField, value: number) => {
+    setPayload((current) => ({ ...current, [key]: Number.isFinite(value) ? value : 0 }));
+  };
+
+  const refreshRuntime = async () => {
+    setIsRefreshing(true);
+    setError(null);
+    try {
+      const nextRuntime = await fetchRuntime();
+      setRuntime(nextRuntime);
+      setPayload((current) => ({
+        ...current,
+        base_model: current.base_model || nextRuntime.default_base_model,
+        lora_model: current.lora_model || nextRuntime.default_lora_model,
+      }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '執行環境更新失敗');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshRuntime();
+  }, []);
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsGenerating(true);
+    setError(null);
+
+    try {
+      const nextResult = await generateAsset(payload);
+      setResult(nextResult);
+      if (nextResult.runtime) {
+        setRuntime((current) => ({ ...(current ?? ({} as RuntimeStatus)), ...nextResult.runtime }));
+      }
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '生成失敗');
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleUnload = async () => {
+    setError(null);
+    try {
+      const response = await unloadModels();
+      setRuntime((current) => ({ ...(current ?? ({} as RuntimeStatus)), ...response.runtime }));
+    } catch (nextError) {
+      setError(nextError instanceof Error ? nextError.message : '卸載模型失敗');
+    }
+  };
+
+  return (
+    <main className="min-h-svh overflow-hidden bg-[var(--pf-ink)] text-[var(--pf-paper)]">
+      <div className="pf-grid-bg min-h-svh px-4 py-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-[1500px] flex-col gap-4">
+          <header className="grid gap-4 border border-[var(--pf-line)] bg-[var(--pf-panel)] p-4 shadow-[8px_8px_0_var(--pf-shadow)] lg:grid-cols-[1fr_auto] lg:items-end">
+            <div className="grid gap-3">
+              <p className="text-xs uppercase tracking-[0.34em] text-[var(--pf-acid)]">
+                PixelForge
+              </p>
+              <div className="flex flex-wrap items-end gap-3">
+                <h1 className="text-4xl font-black uppercase leading-none tracking-normal text-[var(--pf-paper)] sm:text-6xl">
+                  像素素材鍛造台
+                </h1>
+                <span className="border border-[var(--pf-line)] bg-[var(--pf-warn)] px-2 py-1 text-xs font-black uppercase tracking-[0.18em] text-[var(--pf-ink)]">
+                  SDXL
+                </span>
+              </div>
+              <p className="max-w-4xl text-sm leading-6 text-[var(--pf-muted)]">
+                {statusLine}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <HealthCheck />
+              <button
+                type="button"
+                onClick={refreshRuntime}
+                className="pf-icon-button"
+                title="重新整理執行環境"
+                aria-label="重新整理執行環境"
+              >
+                <RefreshCwIcon className={isRefreshing ? 'size-4 animate-spin' : 'size-4'} />
+              </button>
+              <button
+                type="button"
+                onClick={handleUnload}
+                className="pf-icon-button"
+                title="卸載 SDXL pipeline"
+                aria-label="卸載 SDXL pipeline"
+              >
+                <PowerIcon className="size-4" />
+              </button>
+            </div>
+          </header>
+
+          <form
+            onSubmit={handleSubmit}
+            className="grid gap-4 xl:grid-cols-[minmax(360px,0.9fr)_minmax(420px,1.1fr)_minmax(360px,0.9fr)]"
+          >
+            <section className="pf-panel">
+              <div className="pf-panel-title">
+                <WandSparklesIcon className="size-5 text-[var(--pf-acid)]" />
+                生成需求
+              </div>
+              <FieldLabel label="素材描述">
+                <textarea
+                  value={payload.brief}
+                  onChange={(event) => setField('brief', event.target.value)}
+                  className="pf-input min-h-40 resize-y leading-6"
+                />
+              </FieldLabel>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FieldLabel label="素材類型">
+                  <select
+                    value={payload.asset_type}
+                    onChange={(event) => setField('asset_type', event.target.value)}
+                    className="pf-input"
+                  >
+                    {assetTypes.map((type) => (
+                      <option key={type} value={type}>
+                        {assetTypeLabels[type] ?? type}
+                      </option>
+                    ))}
+                  </select>
+                </FieldLabel>
+                <FieldLabel label="視角">
+                  <select
+                    value={payload.camera}
+                    onChange={(event) => setField('camera', event.target.value)}
+                    className="pf-input"
+                  >
+                    {cameraModes.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {cameraModeLabels[mode] ?? mode}
+                      </option>
+                    ))}
+                  </select>
+                </FieldLabel>
+              </div>
+              <FieldLabel label="配色">
+                <input
+                  value={payload.palette}
+                  onChange={(event) => setField('palette', event.target.value)}
+                  className="pf-input"
+                />
+              </FieldLabel>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <ToggleField
+                  label="LLM"
+                  checked={payload.use_llm}
+                  onChange={(checked) => setField('use_llm', checked)}
+                />
+                <ToggleField
+                  label="透明背景"
+                  checked={payload.transparent_background}
+                  onChange={(checked) => setField('transparent_background', checked)}
+                />
+                <ToggleField
+                  label="模擬模式"
+                  checked={payload.mock}
+                  onChange={(checked) => setField('mock', checked)}
+                />
+              </div>
+            </section>
+
+            <section className="pf-panel">
+              <div className="pf-panel-title">
+                <ImageIcon className="size-5 text-[var(--pf-cyan)]" />
+                輸出預覽
+              </div>
+              <div className="grid min-h-[430px] place-items-center border border-[var(--pf-line)] bg-[var(--pf-stage)] p-4">
+                {result ? (
+                  <NextImage
+                    src={buildApiUrl(result.preview_url)}
+                    alt="生成的像素風素材預覽"
+                    width={512}
+                    height={512}
+                    unoptimized
+                    className="max-h-[420px] w-auto max-w-full border border-[var(--pf-line)] bg-[var(--pf-ink)] object-contain shadow-[8px_8px_0_var(--pf-shadow)] [image-rendering:pixelated]"
+                  />
+                ) : (
+                  <div className="grid place-items-center gap-4 text-center text-[var(--pf-muted)]">
+                    <SparklesIcon className="size-12 text-[var(--pf-acid)]" />
+                    <span className="text-xs uppercase tracking-[0.24em]">
+                      等待開始鍛造
+                    </span>
+                  </div>
+                )}
+              </div>
+              {error ? (
+                <div className="border border-[var(--pf-danger)] bg-[var(--pf-danger-soft)] p-3 text-sm text-[var(--pf-danger)]">
+                  {error}
+                </div>
+              ) : null}
+              {result ? (
+                <div className="grid gap-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <ResultDownload href={result.sprite_url} label="精靈圖" />
+                    <ResultDownload href={result.preview_url} label="預覽圖" />
+                    <ResultDownload href={result.render_url} label="原始圖" />
+                  </div>
+                  <div className="grid gap-2 border border-[var(--pf-line)] bg-[var(--pf-field)] p-3 text-xs leading-5 text-[var(--pf-muted)]">
+                    <span className="text-[var(--pf-acid)]">
+                      種子 {result.seed} / {result.llm_source} / {result.mock ? '模擬' : 'SDXL'}
+                    </span>
+                    <p className="line-clamp-4">{result.prompt}</p>
+                  </div>
+                </div>
+              ) : null}
+              <button
+                type="submit"
+                disabled={isGenerating}
+                className="pf-button pf-button-primary min-h-12 w-full"
+              >
+                {isGenerating ? (
+                  <Loader2Icon className="size-5 animate-spin" />
+                ) : (
+                  <SparklesIcon className="size-5" />
+                )}
+                {isGenerating ? '生成中' : '生成素材'}
+              </button>
+            </section>
+
+            <section className="pf-panel">
+              <div className="pf-panel-title">
+                <SlidersHorizontalIcon className="size-5 text-[var(--pf-warn)]" />
+                推論控制
+              </div>
+              <FieldLabel label="基礎模型">
+                <input
+                  list="base-models"
+                  value={payload.base_model}
+                  onChange={(event) => setField('base_model', event.target.value)}
+                  className="pf-input"
+                />
+                <datalist id="base-models">
+                  {(runtime?.base_model_candidates ?? []).map((candidate) => (
+                    <option key={candidate} value={candidate} />
+                  ))}
+                </datalist>
+              </FieldLabel>
+              <FieldLabel label="LoRA">
+                <input
+                  list="lora-models"
+                  value={payload.lora_model}
+                  onChange={(event) => setField('lora_model', event.target.value)}
+                  className="pf-input"
+                  placeholder="/loras/pixel-art-xl.safetensors"
+                />
+                <datalist id="lora-models">
+                  {(runtime?.lora_candidates ?? []).map((candidate) => (
+                    <option key={candidate} value={candidate} />
+                  ))}
+                </datalist>
+              </FieldLabel>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <NumberInput
+                  label="LoRA 強度"
+                  value={payload.lora_scale}
+                  min={0}
+                  max={1.5}
+                  step={0.05}
+                  onChange={(value) => setNumberField('lora_scale', value)}
+                />
+                <NumberInput
+                  label="步數"
+                  value={payload.steps}
+                  min={1}
+                  max={80}
+                  onChange={(value) => setNumberField('steps', value)}
+                />
+                <NumberInput
+                  label="引導強度"
+                  value={payload.guidance_scale}
+                  min={1}
+                  max={15}
+                  step={0.5}
+                  onChange={(value) => setNumberField('guidance_scale', value)}
+                />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <NumberInput
+                  label="寬度"
+                  value={payload.width}
+                  min={512}
+                  max={1536}
+                  step={64}
+                  onChange={(value) => setNumberField('width', value)}
+                />
+                <NumberInput
+                  label="高度"
+                  value={payload.height}
+                  min={512}
+                  max={1536}
+                  step={64}
+                  onChange={(value) => setNumberField('height', value)}
+                />
+                <NumberInput
+                  label="精靈尺寸"
+                  value={payload.sprite_size}
+                  min={16}
+                  max={256}
+                  step={16}
+                  onChange={(value) => setNumberField('sprite_size', value)}
+                />
+                <NumberInput
+                  label="色彩數"
+                  value={payload.palette_colors}
+                  min={2}
+                  max={256}
+                  onChange={(value) => setNumberField('palette_colors', value)}
+                />
+              </div>
+              <FieldLabel label="隨機種子">
+                <input
+                  value={payload.seed}
+                  onChange={(event) => setField('seed', event.target.value)}
+                  className="pf-input"
+                  placeholder="隨機"
+                />
+              </FieldLabel>
+              <div className="grid gap-3 border border-[var(--pf-line)] bg-[var(--pf-field)] p-3 text-xs leading-5 text-[var(--pf-muted)]">
+                <div className="flex items-center gap-2 text-[var(--pf-paper)]">
+                  <CpuIcon className="size-4 text-[var(--pf-acid)]" />
+                  {runtime?.gpu_name ?? 'GPU 讀取中'}
+                </div>
+                <div className="flex items-center gap-2">
+                  <MemoryStickIcon className="size-4 text-[var(--pf-cyan)]" />
+                  {runtime?.loaded_base_model ?? '尚未載入 SDXL pipeline'}
+                </div>
+                <div className="truncate">API {API_BASE_URL}</div>
+              </div>
+            </section>
+          </form>
+
+          {result ? (
+            <section className="grid gap-4 lg:grid-cols-2">
+              <div className="pf-panel">
+                <div className="pf-panel-title">LLM 規格</div>
+                <pre className="pf-code">{JSON.stringify(result.spec, null, 2)}</pre>
+              </div>
+              <div className="pf-panel">
+                <div className="pf-panel-title">負向提示詞</div>
+                <pre className="pf-code whitespace-pre-wrap">{result.negative_prompt}</pre>
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </div>
+    </main>
+  );
+}
