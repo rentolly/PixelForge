@@ -1,16 +1,24 @@
 # PixelForge
 
-PixelForge 是一個文字驅動的像素風遊戲素材生成器。系統會先用 Ollama `qwen3.6:35b` 將簡短的素材需求整理成結構化生成規格，再由 Flask 後端呼叫 SDXL 進行影像生成，最後透過 Pillow 做像素化後處理並輸出 PNG 素材。
+PixelForge 是一個文字驅動的像素風遊戲素材生成器。系統可先用 Ollama `qwen3.5:9b` 將簡短的素材需求整理成結構化生成規格，再由 Flask 後端呼叫 SDXL 進行影像生成，最後透過 Pillow 依照上傳的 hex color palette 做像素化後處理並輸出 PNG 素材。
 
 ## 功能特色
 
 - 將自然語言素材描述轉成 LLM 結構化生成規格
 - 使用 SDXL text-to-image pipeline 生成遊戲素材
-- 可在介面從 `models/` 目前存在的檔案中切換 SDXL base model
-- 可在介面從 `loras/` 目前存在的檔案中切換 LoRA，並調整 LoRA 強度
-- 像素風後處理：置中裁切、nearest-neighbor 縮放、調色盤量化、可選角落色透明化
+- 可在介面直接上傳或切換 `models/` 中的 SDXL base model
+- 可在介面直接上傳或切換 `loras/` 中的 LoRA，並調整 LoRA 強度
+- 可上傳 `.hex` palette 檔，介面會顯示色票，後處理會把 sprite 量化到指定色票
+- 像素風後處理：置中裁切、nearest-neighbor 縮放、固定 palette 量化、可選角落色透明化
 - Next.js 工作台：素材描述、模型控制、執行環境狀態、預覽、prompt/spec 檢視與 PNG 下載
 - 模擬模式：不載入 diffusion 模型也能驗證 UI 與 API 流程
+
+## 展示素材
+
+![PixelForge 操作畫面](assets/showcase.png)
+
+- [Demo-1：一般使用流程](assets/Demo-1.mov)
+- [Demo-2：修改 Palette 後重新生成](assets/Demo-2.mov)
 
 ## 系統架構
 
@@ -18,7 +26,7 @@ PixelForge 是一個文字驅動的像素風遊戲素材生成器。系統會先
 frontend/ Next.js + pnpm
   -> POST /api/generate/
 backend/ Flask + uv
-  -> Ollama qwen3.6:35b 產生素材規格與 SDXL prompt
+  -> Ollama qwen3.5:9b 產生素材規格與 SDXL prompt
   -> diffusers StableDiffusionXLPipeline on CUDA
   -> Pillow 像素素材後處理與 PNG 輸出
 outputs/ 生成的 render、sprite、preview 檔案
@@ -30,9 +38,9 @@ loras/ 可放本機 LoRA 檔案或目錄
 
 - NVIDIA GPU、可用的顯示卡驅動，以及支援 CUDA 的 PyTorch。本專案目標環境為 RTX 5070 Ti。
 - Ollama 已在既有 `tmux ollama` session 中執行。
-- Ollama 模型：`qwen3.6:35b`。
-- SDXL base model 請放在 `models/`，前端下拉選單只會顯示目前掃描到的本機模型檔案或目錄。
-- LoRA 請放在 `loras/`，前端下拉選單只會顯示目前掃描到的本機 LoRA 檔案或目錄。
+- Ollama 模型：`qwen3.5:9b`。
+- SDXL base model 可從介面上傳，或手動放在 `models/`；前端下拉選單只會顯示目前掃描到的本機模型檔案或目錄。
+- LoRA 可從介面上傳，或手動放在 `loras/`；前端下拉選單只會顯示目前掃描到的本機 LoRA 檔案或目錄。
 - Node 22+ 與 pnpm、Python 3.12+ 與 uv，或使用 Docker Compose 搭配 NVIDIA Container Toolkit。
 
 ## 快速開始
@@ -57,7 +65,7 @@ OUTPUT_DIR=outputs
 
 ```bash
 tmux attach -t ollama
-ollama run qwen3.6:35b
+ollama run qwen3.5:9b
 ```
 
 安裝後端依賴。若要進行真實 SDXL 生成，請安裝 `sdxl` extra：
@@ -109,21 +117,24 @@ Compose 掛載目錄：
 
 後端使用 `gpus: all`，並透過 `host.docker.internal:11434` 連到主機上的 Ollama。
 
-## 模型與 LoRA 切換
+## Palette、模型與 LoRA
 
 前端介面提供下列欄位：
 
-- `基礎模型`：下拉式選單，只列出 `models/` 中目前存在的模型檔案或目錄
-- `LoRA`：下拉式選單，只列出 `loras/` 中目前存在的 LoRA 檔案或目錄
+- `Palette`：預設載入 `faded-nature-13.hex` 的 13 色，可上傳 `.hex` 或 `.txt` 色票檔
+- `基礎模型`：下拉式選單，只列出 `models/` 中目前存在的模型檔案或目錄，也可直接上傳 `.safetensors`、`.ckpt`、`.pt`
+- `LoRA`：下拉式選單，只列出 `loras/` 中目前存在的 LoRA 檔案或目錄，也可直接上傳 `.safetensors`、`.ckpt`、`.pt`
 - `LoRA 強度`：控制 `fuse_lora` 的 runtime strength
 
 當 base model 或 LoRA 欄位變更時，後端會在下一次生成前卸載舊的 SDXL pipeline，並載入新的模型組合。
+上傳的 palette 不會只被當成文字 prompt，而會在 sprite 後處理階段作為固定色票量化目標。
 
 ## API
 
 ```text
 GET  /api/health/
 GET  /api/runtime/
+POST /api/upload/
 POST /api/generate/
 POST /api/unload/
 GET  /outputs/<filename>
@@ -136,14 +147,14 @@ GET  /outputs/<filename>
   "brief": "32x32 fire mage for a roguelike, idle pose",
   "asset_type": "character",
   "camera": "three-quarter",
-  "palette": "ember orange, brass gold, teal shadow, bone white, deep ink",
+  "palette": ["#66382e", "#2d4d26", "#5d804d", "#b3955a", "#995c3d"],
   "base_model": "stabilityai/stable-diffusion-xl-base-1.0",
   "lora_model": "",
   "lora_scale": 0.8,
   "width": 768,
   "height": 768,
-  "steps": 28,
-  "guidance_scale": 7,
+  "steps": 8,
+  "guidance_scale": 5,
   "sprite_size": 64,
   "palette_colors": 32,
   "transparent_background": true,

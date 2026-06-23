@@ -4,9 +4,9 @@
 
 ## 階段一：發想與企劃
 
-關鍵 Prompt 摘要：
+Prompt：
 
-> 評估「PixelForge：文字驅動的像素風遊戲素材生成器」是否適合作為深度生成模型期末專題。
+> 評估 "PixelForge：文字驅動的像素風遊戲素材生成器" 是否適合作為期末專題。
 
 Agent 回應重點：
 
@@ -17,20 +17,20 @@ Agent 回應重點：
 
 - 專題名稱：PixelForge。
 - 產品目標：提供 indie game asset prototyping 的文字到素材工作流。
-- 核心技術：Ollama `qwen3.6:35b`、SDXL、可選 LoRA、Flask、Next.js。
+- 核心技術：Ollama `qwen3.5:9b`、SDXL、可選 LoRA、Flask、Next.js。
 
 ## 階段二：架構設計與任務拆解
 
-關鍵 Prompt 摘要：
+Prompt：
 
-> 使用前後端架構。前端使用 Next.js 與 pnpm，後端使用 Flask 與 uv。使用目前環境的 RTX 5070 Ti，Ollama 開在 tmux ollama 中；模型使用 SDXL，base model 和 LoRA 可手動更換，LLM 使用 `qwen3.6:35b`。
+> 使用前後端架構。前端使用 Next.js 與 pnpm，後端使用 Flask 與 uv。使用目前環境的 RTX 5070 Ti，Ollama 開在 tmux ollama 中；模型使用 SDXL，base model 和 LoRA 可手動更換，LLM 使用 `qwen3.5:9b`。
 
 選定架構：
 
 ```text
 Next.js 工作台
   -> Flask API
-  -> Ollama qwen3.6:35b 產生 JSON 素材規格
+  -> Ollama qwen3.5:9b 產生 JSON 素材規格
   -> diffusers SDXL pipeline，可套用 LoRA
   -> Pillow 像素風後處理
   -> PNG render / sprite / preview 輸出
@@ -48,14 +48,14 @@ Next.js 工作台
 
 ## 階段三：程式碼生成與實作
 
-關鍵 Prompt 摘要：
+Prompt：
 
-> Build the Flask backend using uv and expose generation endpoints.
+> 主要流程是：文字輸入 -> LLM prompt enhancer -> pixel-art 生成 -> 前端展示。請依照這個 Pipeline 撰寫程式碼。
 
 Agent 實作內容：
 
 - 新增 `backend/pixelforge/config.py`：集中管理環境變數與路徑設定。
-- 新增 `backend/pixelforge/llm.py`：呼叫 Ollama `qwen3.6:35b` 產生 JSON 素材規格，並提供 deterministic fallback。
+- 新增 `backend/pixelforge/llm.py`：呼叫 Ollama `qwen3.5:9b` 產生 JSON 素材規格，並提供 deterministic fallback。
 - 新增 `backend/pixelforge/sdxl.py`：載入 SDXL pipeline、套用 LoRA、回報 GPU runtime status、支援 mock generation 與 unload。
 - 新增 `backend/pixelforge/postprocess.py`：處理 sprite cleanup、palette quantization 與輸出檔案。
 - 新增 `backend/pixelforge/routes.py` 與 `backend/app.py`：提供 Flask routes。
@@ -68,17 +68,18 @@ Agent 實作內容：
 
 ## 階段四：介面封裝與文件
 
-關鍵 Prompt 摘要：
+Prompt：
 
-> Complete the app and assignment deliverables.
+> 將實作過程中使用到的技術、工具寫成 README.md 文件，並且說明整個流程是如何完成。
 
 Agent 實作內容：
 
 - 將 starter Next.js page 改為 `PixelForgeWorkbench`。
-- 加入素材描述、素材類型、視角、配色、SDXL base model、LoRA、LoRA 強度、尺寸、步數、guidance、sprite size、palette size、seed、LLM toggle、透明背景 toggle 與 mock mode。
+- 加入素材描述、素材類型、視角、hex 色票、SDXL base model、LoRA、LoRA 強度、尺寸、步數、guidance、sprite size、palette size、seed、LLM toggle、透明背景 toggle 與 mock mode。
 - 加入結果預覽、PNG 下載、prompt 顯示、LLM spec 顯示、API health、runtime refresh 與 SDXL unload。
 - 將前端介面改成繁體中文。
-- 將 base model 與 LoRA 欄位從手動輸入改成下拉式選單，只顯示目前 `models/` 與 `loras/` 內存在的候選檔案。
+- 將 base model 與 LoRA 欄位從手動輸入改成下拉式選單，只顯示目前 `models/` 與 `loras/` 內存在的候選檔案，並可直接上傳新檔案。
+- 將配色從文字欄位改為 color palette 色票板，預設使用 `faded-nature-13.hex`，也可上傳 `.hex` 檔。
 
 ## 除錯與修正紀錄
 
@@ -175,7 +176,7 @@ docker compose up --build -d
 問題：
 
 - 使用 LLM 後再跑 SDXL 時，CUDA 回報 out of memory。
-- `nvidia-smi` 顯示 Ollama `qwen3.6:35b` 佔用約 15GB VRAM，SDXL 幾乎沒有可用顯存。
+- `nvidia-smi` 顯示大型 Ollama 模型佔用約 15GB VRAM，SDXL 幾乎沒有可用顯存。
 
 解法：
 
@@ -186,31 +187,6 @@ docker compose up --build -d
 ## 使用工具
 
 - Codex CLI / IDE Agent
-- `apply_patch`：修改 source code 與文件
 - `rg`、`sed`、`git status`、`nvidia-smi`：檢查檔案、服務狀態與 GPU 顯存
 - `docker compose`：建置與啟動前後端服務
-- `curl`：驗證 API、前端代理與輸出檔案
 - Next.js、pnpm、Flask、uv、Ollama、diffusers、PyTorch、Pillow
-
-## 驗證紀錄
-
-- Backend unit tests：`uv --cache-dir /tmp/uv-cache run pytest` -> 2 passed。
-- Frontend type check：`./node_modules/.bin/tsc --noEmit` -> passed。
-- Frontend lint：`./node_modules/.bin/eslint .` -> passed。
-- GPU visibility：PyTorch、diffusers、CUDA `True`、device `NVIDIA GeForce RTX 5070 Ti`。
-- Runtime health check：`/api/health/` 回報 `status: ok`、CUDA `true` 與 `NVIDIA GeForce RTX 5070 Ti`。
-- Runtime candidate list：`/api/runtime/` 與 `/backend-api/api/runtime` 皆能回傳目前檔案存在的 base model 與 LoRA。
-- Select SSR 驗證：`http://127.0.0.1:3001` 初始 HTML 已包含 `waiIllustriousSDXL_v170.safetensors` 與 `pixel-art-xl-v1.1.safetensors` 的 `<select>` option。
-- 真實 SDXL + LoRA pipeline：透過 `POST http://127.0.0.1:3001/backend-api/api/generate`，使用 `/models/waiIllustriousSDXL_v170.safetensors`、`/loras/pixel-art-xl-v1.1.safetensors`、512x512、8 steps、`mock: false` 成功輸出：
-  - `outputs/8cad66fd2ab3_render.png`
-  - `outputs/8cad66fd2ab3_sprite.png`
-  - `outputs/8cad66fd2ab3_preview.png`
-- 輸出檔案驗證：`http://127.0.0.1:3001/backend-api/outputs/8cad66fd2ab3_preview.png` 回 `HTTP/1.1 200 OK`。
-
-## 剩餘展示步驟
-
-正式繳交前，請擷取以下其中一種展示素材：
-
-- 錄製 `http://localhost:3001` 操作 UI 並生成素材的流程。
-- 截圖顯示生成預覽、prompt/spec、模型下拉選單與下載按鈕。
-- 匯出的 PNG 或操作錄影請依作業格式命名為 `<StudentID>_HW7.<ext>`。
