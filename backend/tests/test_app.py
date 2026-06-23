@@ -10,6 +10,7 @@ def make_settings(tmp_path: Path) -> Settings:
         frontend_origin="http://localhost:3000",
         ollama_base_url="http://localhost:11434",
         ollama_model="qwen3.6:35b",
+        ollama_keep_alive="0s",
         default_base_model="stabilityai/stable-diffusion-xl-base-1.0",
         default_lora_model="",
         model_search_dirs=[],

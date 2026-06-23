@@ -51,7 +51,7 @@ def _fallback_spec(brief: str, options: dict[str, Any]) -> dict[str, Any]:
         ),
         "negative_prompt": (
             "photorealistic, blurry, smooth gradients, noisy texture, jpeg artifacts, "
-            "text, watermark, logo, extra limbs, malformed anatomy, low contrast"
+            "text, watermark, logo, extra limbs, malformed anatomy, low contrast, nsfw"
         ),
         "postprocess_notes": ["quantize palette", "nearest-neighbor sprite resize"],
     }
@@ -128,6 +128,7 @@ def build_asset_spec(
                 "model": options.get("llm_model") or settings.ollama_model,
                 "stream": False,
                 "format": "json",
+                "keep_alive": options.get("ollama_keep_alive") or settings.ollama_keep_alive,
                 "messages": [
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {

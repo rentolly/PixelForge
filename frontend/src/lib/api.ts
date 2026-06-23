@@ -1,9 +1,13 @@
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? '/backend-api';
 
 function buildApiUrl(path: string) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${API_BASE_URL.replace(/\/$/, '')}${normalizedPath}`;
+  const baseUrl = API_BASE_URL.replace(/\/$/, '');
+  const proxiedPath = baseUrl === '/backend-api'
+    ? normalizedPath.replace(/\/$/, '')
+    : normalizedPath;
+  return `${baseUrl}${proxiedPath}`;
 }
 
 export type RuntimeStatus = {

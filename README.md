@@ -6,8 +6,8 @@ PixelForge 是一個文字驅動的像素風遊戲素材生成器。系統會先
 
 - 將自然語言素材描述轉成 LLM 結構化生成規格
 - 使用 SDXL text-to-image pipeline 生成遊戲素材
-- 可在介面手動切換 SDXL base model
-- 可手動指定 LoRA 路徑或 Hugging Face LoRA ID，並調整 LoRA 強度
+- 可在介面從 `models/` 目前存在的檔案中切換 SDXL base model
+- 可在介面從 `loras/` 目前存在的檔案中切換 LoRA，並調整 LoRA 強度
 - 像素風後處理：置中裁切、nearest-neighbor 縮放、調色盤量化、可選角落色透明化
 - Next.js 工作台：素材描述、模型控制、執行環境狀態、預覽、prompt/spec 檢視與 PNG 下載
 - 模擬模式：不載入 diffusion 模型也能驗證 UI 與 API 流程
@@ -31,8 +31,8 @@ loras/ 可放本機 LoRA 檔案或目錄
 - NVIDIA GPU、可用的顯示卡驅動，以及支援 CUDA 的 PyTorch。本專案目標環境為 RTX 5070 Ti。
 - Ollama 已在既有 `tmux ollama` session 中執行。
 - Ollama 模型：`qwen3.6:35b`。
-- SDXL base model 可由 Hugging Face cache、本機路徑或設定的模型 ID 載入。
-- 可選的像素風 LoRA，可放在 `loras/`，或直接在 UI 中輸入其他路徑。
+- SDXL base model 請放在 `models/`，前端下拉選單只會顯示目前掃描到的本機模型檔案或目錄。
+- LoRA 請放在 `loras/`，前端下拉選單只會顯示目前掃描到的本機 LoRA 檔案或目錄。
 - Node 22+ 與 pnpm、Python 3.12+ 與 uv，或使用 Docker Compose 搭配 NVIDIA Container Toolkit。
 
 ## 快速開始
@@ -47,8 +47,11 @@ cp .env.example .env
 
 ```text
 OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_KEEP_ALIVE=0s
 OUTPUT_DIR=outputs
 ```
+
+`OLLAMA_KEEP_ALIVE=0s` 會讓 LLM 產生素材規格後立即釋放 GPU，避免本機 Ollama 與 SDXL 同時佔用顯存。
 
 如果 Ollama 尚未啟動，先進入既有 session 並載入模型：
 
@@ -110,8 +113,8 @@ Compose 掛載目錄：
 
 前端介面提供下列欄位：
 
-- `基礎模型`：Hugging Face model ID 或本機路徑，例如 `/models/sdxl-base`
-- `LoRA`：可留空、填 Hugging Face LoRA ID、本機目錄，或 `.safetensors` 檔案路徑
+- `基礎模型`：下拉式選單，只列出 `models/` 中目前存在的模型檔案或目錄
+- `LoRA`：下拉式選單，只列出 `loras/` 中目前存在的 LoRA 檔案或目錄
 - `LoRA 強度`：控制 `fuse_lora` 的 runtime strength
 
 當 base model 或 LoRA 欄位變更時，後端會在下一次生成前卸載舊的 SDXL pipeline，並載入新的模型組合。

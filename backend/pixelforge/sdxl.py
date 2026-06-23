@@ -65,32 +65,39 @@ class SdxlGenerator:
 
         cuda = torch.cuda.is_available()
         dtype = torch.float16 if cuda else torch.float32
-        load_kwargs: dict[str, Any] = {
-            "torch_dtype": dtype,
-            "use_safetensors": True,
-        }
-        if cuda:
-            load_kwargs["variant"] = "fp16"
-
-        attempts = [dict(load_kwargs)]
-        if "variant" in load_kwargs:
-            without_variant = dict(load_kwargs)
-            without_variant.pop("variant")
-            attempts.append(without_variant)
-
-        without_safetensors = dict(attempts[-1])
-        without_safetensors["use_safetensors"] = False
-        attempts.append(without_safetensors)
-
-        last_error: Exception | None = None
-        for kwargs in attempts:
-            try:
-                pipe = StableDiffusionXLPipeline.from_pretrained(base_model, **kwargs)
-                break
-            except (OSError, ValueError) as exc:
-                last_error = exc
+        base_path = Path(base_model).expanduser()
+        if base_path.is_file():
+            pipe = StableDiffusionXLPipeline.from_single_file(
+                str(base_path),
+                torch_dtype=dtype,
+            )
         else:
-            raise RuntimeError(f"無法載入 SDXL 模型：{base_model}") from last_error
+            load_kwargs: dict[str, Any] = {
+                "torch_dtype": dtype,
+                "use_safetensors": True,
+            }
+            if cuda:
+                load_kwargs["variant"] = "fp16"
+
+            attempts = [dict(load_kwargs)]
+            if "variant" in load_kwargs:
+                without_variant = dict(load_kwargs)
+                without_variant.pop("variant")
+                attempts.append(without_variant)
+
+            without_safetensors = dict(attempts[-1])
+            without_safetensors["use_safetensors"] = False
+            attempts.append(without_safetensors)
+
+            last_error: Exception | None = None
+            for kwargs in attempts:
+                try:
+                    pipe = StableDiffusionXLPipeline.from_pretrained(base_model, **kwargs)
+                    break
+                except (OSError, ValueError) as exc:
+                    last_error = exc
+            else:
+                raise RuntimeError(f"無法載入 SDXL 模型：{base_model}") from last_error
 
         if cuda:
             pipe = pipe.to("cuda")

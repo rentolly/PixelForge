@@ -1,15 +1,15 @@
-# PixelForge Backend
+# PixelForge 後端
 
-Flask inference API for PixelForge. The backend asks Ollama `qwen3.6:35b` to turn a natural-language asset request into a structured generation spec, then uses SDXL with an optional LoRA to render and post-process a pixel-art sprite.
+PixelForge 的 Flask 推論 API。後端會請 Ollama `qwen3.6:35b` 將自然語言素材需求轉成結構化生成規格，再使用 SDXL 搭配可選 LoRA 產生影像，最後後處理成像素風 sprite。
 
-## Stack
+## 技術棧
 
 - Flask 3
 - uv
 - Ollama chat API
 - Hugging Face diffusers SDXL pipeline
-- PyTorch CUDA on the local RTX 5070 Ti
-- Pillow post-processing
+- 本機 RTX 5070 Ti 上的 PyTorch CUDA
+- Pillow 後處理
 
 ## API
 
@@ -42,9 +42,9 @@ GET  /outputs/<filename>
 }
 ```
 
-The response includes the LLM spec, the final SDXL prompt, generated filenames, and URLs for the render, sprite, and preview.
+回應會包含 LLM 規格、最終 SDXL prompt、生成檔名，以及 render、sprite、preview 的 URL。
 
-## Local Development
+## 本機開發
 
 ```bash
 cd backend
@@ -52,25 +52,26 @@ uv sync
 uv run flask --app app run --debug --host 0.0.0.0 --port 8000
 ```
 
-Install the diffusion runtime for SDXL generation:
+若要進行 SDXL 真實生成，請安裝 diffusion runtime：
 
 ```bash
 uv sync --extra sdxl
 ```
 
-For a fast API smoke test without loading SDXL:
+若只想快速做 API smoke test，不載入 SDXL：
 
 ```bash
 PIXELFORGE_MOCK=1 uv run pytest
 ```
 
-## Model Configuration
+## 模型設定
 
-The frontend can override `base_model` and `lora_model` per request. Defaults are controlled by environment variables in the root `.env`:
+前端每次請求都可以覆寫 `base_model` 與 `lora_model`。預設值由 root `.env` 控制：
 
 ```text
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=qwen3.6:35b
+OLLAMA_KEEP_ALIVE=0s
 SDXL_BASE_MODEL=stabilityai/stable-diffusion-xl-base-1.0
 SDXL_LORA_MODEL=
 MODEL_SEARCH_DIRS=/models:models
@@ -78,4 +79,5 @@ LORA_SEARCH_DIRS=/loras:loras
 OUTPUT_DIR=outputs
 ```
 
-Use local model paths for offline runs, or Hugging Face model IDs if the machine has access to the model cache or network.
+離線執行可使用本機模型路徑；若機器已有 Hugging Face 快取或可連網，也可以使用 Hugging Face model ID。
+當 Ollama 與 SDXL 共用同一張 GPU 時，建議設定 `OLLAMA_KEEP_ALIVE=0s`，讓 LLM 完成 prompt planning 後不要持續佔用 VRAM。

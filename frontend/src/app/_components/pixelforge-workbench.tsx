@@ -49,20 +49,28 @@ const defaultPayload: GeneratePayload = {
   asset_type: 'character',
   camera: 'three-quarter',
   palette: '餘燼橘, 黃銅金, 青綠陰影, 骨白, 深墨色',
-  base_model: 'stabilityai/stable-diffusion-xl-base-1.0',
+  base_model: '',
   lora_model: '',
   lora_scale: 0.8,
-  width: 768,
-  height: 768,
-  steps: 28,
-  guidance_scale: 7,
+  width: 512,
+  height: 512,
+  steps: 8,
+  guidance_scale: 5,
   sprite_size: 64,
   palette_colors: 32,
   seed: '',
   transparent_background: true,
-  use_llm: true,
+  use_llm: false,
   mock: false,
 };
+
+function payloadWithRuntime(runtime: RuntimeStatus | null): GeneratePayload {
+  return {
+    ...defaultPayload,
+    base_model: runtime?.base_model_candidates[0] ?? '',
+    lora_model: runtime?.lora_candidates[0] ?? '',
+  };
+}
 
 type NumericField =
   | 'lora_scale'
@@ -72,6 +80,10 @@ type NumericField =
   | 'guidance_scale'
   | 'sprite_size'
   | 'palette_colors';
+
+function candidateLabel(candidate: string) {
+  return candidate.split(/[\\/]/).pop() || candidate;
+}
 
 function FieldLabel({
   label,
@@ -154,13 +166,20 @@ function ResultDownload({
   );
 }
 
-export function PixelForgeWorkbench() {
-  const [payload, setPayload] = useState<GeneratePayload>(defaultPayload);
-  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
+export function PixelForgeWorkbench({
+  initialRuntime,
+}: Readonly<{ initialRuntime: RuntimeStatus | null }>) {
+  const [payload, setPayload] = useState<GeneratePayload>(() => payloadWithRuntime(initialRuntime));
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(initialRuntime);
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const baseModelCandidates = runtime?.base_model_candidates ?? [];
+  const loraCandidates = runtime?.lora_candidates ?? [];
+  const hasBaseModelCandidates = baseModelCandidates.length > 0;
+  const hasLoraCandidates = loraCandidates.length > 0;
+  const canGenerate = payload.mock || Boolean(payload.base_model);
 
   const statusLine = useMemo(() => {
     if (!runtime) {
@@ -191,11 +210,17 @@ export function PixelForgeWorkbench() {
     setError(null);
     try {
       const nextRuntime = await fetchRuntime();
+      const nextBaseCandidates = nextRuntime.base_model_candidates;
+      const nextLoraCandidates = nextRuntime.lora_candidates;
       setRuntime(nextRuntime);
       setPayload((current) => ({
         ...current,
-        base_model: current.base_model || nextRuntime.default_base_model,
-        lora_model: current.lora_model || nextRuntime.default_lora_model,
+        base_model: nextBaseCandidates.includes(current.base_model)
+          ? current.base_model
+          : (nextBaseCandidates[0] ?? ''),
+        lora_model: nextLoraCandidates.includes(current.lora_model)
+          ? current.lora_model
+          : (nextLoraCandidates[0] ?? ''),
       }));
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : '執行環境更新失敗');
@@ -205,11 +230,16 @@ export function PixelForgeWorkbench() {
   };
 
   useEffect(() => {
-    void refreshRuntime();
-  }, []);
+    if (!initialRuntime) {
+      void refreshRuntime();
+    }
+  }, [initialRuntime]);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const handleGenerate = async () => {
+    if (isGenerating || !canGenerate) {
+      return;
+    }
+
     setIsGenerating(true);
     setError(null);
 
@@ -224,6 +254,11 @@ export function PixelForgeWorkbench() {
     } finally {
       setIsGenerating(false);
     }
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void handleGenerate();
   };
 
   const handleUnload = async () => {
@@ -395,8 +430,9 @@ export function PixelForgeWorkbench() {
                 </div>
               ) : null}
               <button
-                type="submit"
-                disabled={isGenerating}
+                type="button"
+                onClick={handleGenerate}
+                disabled={isGenerating || !canGenerate}
                 className="pf-button pf-button-primary min-h-12 w-full"
               >
                 {isGenerating ? (
@@ -404,7 +440,7 @@ export function PixelForgeWorkbench() {
                 ) : (
                   <SparklesIcon className="size-5" />
                 )}
-                {isGenerating ? '生成中' : '生成素材'}
+                {isGenerating ? '生成中' : canGenerate ? '生成素材' : '請先放入基礎模型'}
               </button>
             </section>
 
@@ -414,31 +450,40 @@ export function PixelForgeWorkbench() {
                 推論控制
               </div>
               <FieldLabel label="基礎模型">
-                <input
-                  list="base-models"
+                <select
                   value={payload.base_model}
                   onChange={(event) => setField('base_model', event.target.value)}
                   className="pf-input"
-                />
-                <datalist id="base-models">
-                  {(runtime?.base_model_candidates ?? []).map((candidate) => (
-                    <option key={candidate} value={candidate} />
-                  ))}
-                </datalist>
+                  disabled={!hasBaseModelCandidates}
+                >
+                  {hasBaseModelCandidates ? (
+                    baseModelCandidates.map((candidate) => (
+                      <option key={candidate} value={candidate}>
+                        {candidateLabel(candidate)}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">models/ 目前沒有基礎模型檔案</option>
+                  )}
+                </select>
               </FieldLabel>
               <FieldLabel label="LoRA">
-                <input
-                  list="lora-models"
+                <select
                   value={payload.lora_model}
                   onChange={(event) => setField('lora_model', event.target.value)}
                   className="pf-input"
-                  placeholder="/loras/pixel-art-xl.safetensors"
-                />
-                <datalist id="lora-models">
-                  {(runtime?.lora_candidates ?? []).map((candidate) => (
-                    <option key={candidate} value={candidate} />
-                  ))}
-                </datalist>
+                  disabled={!hasLoraCandidates}
+                >
+                  {hasLoraCandidates ? (
+                    loraCandidates.map((candidate) => (
+                      <option key={candidate} value={candidate}>
+                        {candidateLabel(candidate)}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">loras/ 目前沒有 LoRA 檔案</option>
+                  )}
+                </select>
               </FieldLabel>
               <div className="grid gap-3 sm:grid-cols-3">
                 <NumberInput

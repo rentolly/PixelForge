@@ -22,6 +22,7 @@ class Settings:
     frontend_origin: str
     ollama_base_url: str
     ollama_model: str
+    ollama_keep_alive: str
     default_base_model: str
     default_lora_model: str
     model_search_dirs: list[Path]
@@ -39,6 +40,7 @@ def get_settings() -> Settings:
         frontend_origin=os.getenv("FRONTEND_ORIGIN", "http://localhost:3000"),
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/"),
         ollama_model=os.getenv("OLLAMA_MODEL", "qwen3.6:35b"),
+        ollama_keep_alive=os.getenv("OLLAMA_KEEP_ALIVE", "0s"),
         default_base_model=os.getenv(
             "SDXL_BASE_MODEL",
             "stabilityai/stable-diffusion-xl-base-1.0",
