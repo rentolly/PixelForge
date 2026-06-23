@@ -17,8 +17,14 @@ PixelForge 是一個文字驅動的像素風遊戲素材生成器。系統可先
 
 ![PixelForge 操作畫面](assets/showcase.png)
 
-- [Demo-1：一般使用流程](assets/Demo-1.mov)
-- [Demo-2：修改 Palette 後重新生成](assets/Demo-2.mov)
+### Demo-1：一般使用流程
+
+https://github.com/user-attachments/assets/347456c6-2a98-4fbf-a396-148a6b423dcb
+
+
+### Demo-2：修改 Palette 後重新生成
+
+https://github.com/user-attachments/assets/9bd92362-d581-462f-93d2-90bf7ddc13e5
 
 ## 系統架構
 
